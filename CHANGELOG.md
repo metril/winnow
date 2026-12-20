@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.14.0](https://github.com/metril/winnow/compare/v1.13.0...v1.14.0) (2026-12-20)
+
+
+### Features
+
+* **capture:** support external rtl_tcp server via RTL_TCP_SERVER ([6f42998](https://github.com/metril/winnow/commit/6f429986ddb0919dfdf83a0b7c9c962b09c022cf))
+* **capture:** support external rtl_tcp server via RTL_TCP_SERVER ([0240646](https://github.com/metril/winnow/commit/024064690ad108813420c1a54cd228c5ee80bab1))
+
 ## [1.13.0](https://github.com/metril/winnow/compare/v1.12.2...v1.13.0) (2026-08-28)
 
 
