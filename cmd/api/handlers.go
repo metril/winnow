@@ -587,6 +587,17 @@ func (s *server) handlePutDevice(w http.ResponseWriter, r *http.Request) {
 		badReq(w, "bad json")
 		return
 	}
+	if devs, err := s.d.ListDevices(r.Context(), 60*time.Second); err == nil {
+		for _, d := range devs {
+			if d.Serial == serial {
+				if msg := externalTuningError(d.Tuner, body); msg != "" {
+					http.Error(w, msg, http.StatusConflict)
+					return
+				}
+				break
+			}
+		}
+	}
 	cfg, _ := s.d.LoadConfig(r.Context())
 	devices := cfg.Capture.Devices
 	if devices == nil {
@@ -600,6 +611,17 @@ func (s *server) handlePutDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.d.NotifyConfig(r.Context())
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+// externalTuningError returns a non-empty reason when body tries to override
+// freq/gain/ppm on an external rtl_tcp source: the shared mux drops our tune
+// commands, so those settings are fixed by its owner. Enable/label/msgtype/
+// filterid (rtlamr-side) remain editable.
+func externalTuningError(tuner string, body config.DeviceConfig) string {
+	if tuner != "external" || (body.Freq == "" && body.Gain == "" && body.PPM == "") {
+		return ""
+	}
+	return "external rtl_tcp source: frequency, gain and ppm are fixed by the mux owner and cannot be tuned from winnow"
 }
 
 // --- identify ---------------------------------------------------------------
@@ -693,8 +715,8 @@ func (s *server) handleIdentifyDaily(w http.ResponseWriter, r *http.Request) {
 		shapedArr[i] = shaped[day]
 	}
 	writeJSON(w, map[string]any{
-		"screen":         screen,
-		"flat_estimate":  flatArr,
+		"screen":          screen,
+		"flat_estimate":   flatArr,
 		"shaped_estimate": shapedArr,
 	})
 }

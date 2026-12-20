@@ -117,6 +117,7 @@ function DeviceCard({ d, defaults, liveRate, onChange }: { d: Device; defaults: 
   // resync when the underlying device/config changes
   useEffect(() => { setEnabled(!!d.enabled); setLabel(d.label || ""); setScan(initScan()); }, [d.serial, d.enabled, d.freq, d.gain, d.ppm, d.msgtype, d.filterid, d.label]); // eslint-disable-line
 
+  const external = d.tuner === "external"; // shared rtl_tcp mux: freq/gain/ppm fixed by its owner
   const overrides = SCAN_FIELDS.filter((f) => scan[f] !== "").length;
   const dirty = SCAN_FIELDS.some((f) => scan[f] !== ((d[f] as string) || "")) || label !== (d.label || "");
 
@@ -146,11 +147,12 @@ function DeviceCard({ d, defaults, liveRate, onChange }: { d: Device; defaults: 
       <div className="space-y-3 border-t border-border bg-app/30 p-4">
         <p className="text-micro text-tertiary">Each setting is inherited from the capture defaults until you override it for this dongle.</p>
         <div className="grid gap-2.5 sm:grid-cols-2">
-          {(["freq", "gain", "ppm", "filterid"] as (keyof ScanSettings)[]).map((f) => (
+          {external && <p className="sm:col-span-2 text-micro text-warn">External rtl_tcp source — frequency, gain and ppm are fixed by the mux owner (912.6 MHz) and cannot be tuned here. Message types come from RTLAMR_MSGTYPES; the filter ID still applies.</p>}
+          {((external ? ["filterid"] : ["freq", "gain", "ppm", "filterid"]) as (keyof ScanSettings)[]).map((f) => (
             <OverrideField key={f} field={f} value={scan[f]} def={defaults[f]} onChange={(v) => setScan({ ...scan, [f]: v })} />
           ))}
         </div>
-        <OverrideField field="msgtype" value={scan.msgtype} def={defaults.msgtype} onChange={(v) => setScan({ ...scan, msgtype: v })} />
+        {!external && <OverrideField field="msgtype" value={scan.msgtype} def={defaults.msgtype} onChange={(v) => setScan({ ...scan, msgtype: v })} />}
         <Field label="Label"><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="friendly name" /></Field>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="primary" disabled={!dirty} icon={<Save size={13} />} onClick={applyScan} success="Applied — dongle restarting">Apply changes</Button>

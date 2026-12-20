@@ -22,6 +22,11 @@ type sdrDevice struct {
 	name   string
 	tuner  string
 	source string
+	// external is the host:port of an external rtl_tcp server (RTL_TCP_SERVER);
+	// empty for a locally-owned USB dongle.
+	external string
+	// msgtypes is the per-source rtlamr -msgtype from RTLAMR_MSGTYPES (external only).
+	msgtypes string
 }
 
 var (
