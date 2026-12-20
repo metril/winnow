@@ -73,6 +73,7 @@ type Sink interface {
 type scanParams struct {
 	devIndex                       int
 	freq, gain, ppm, msgtype, filt string
+	external                       string // external rtl_tcp host:port; "" = local USB dongle
 }
 
 type runningDev struct {
@@ -223,6 +224,17 @@ func dongleRescanNeeded(running map[string]*runningDev) bool {
 // enumerateOnce probes for dongles (retrying until some appear) and records the
 // inventory. Done before any receiver starts, so serials read reliably.
 func (m *manager) enumerateOnce(ctx context.Context) []sdrDevice {
+	if ext := externalDevices(); len(ext) > 0 {
+		// External rtl_tcp mode: no USB to enumerate (or touch).
+		sources := make([]string, 0, len(ext))
+		for _, dev := range ext {
+			_ = m.d.UpsertDevice(ctx, dev.source, dev.index, dev.name, dev.tuner)
+			sources = append(sources, dev.source)
+		}
+		_ = m.d.PruneDevices(ctx, sources)
+		log.Printf("[capture] using %d external rtl_tcp server(s): %s", len(ext), describe(ext))
+		return ext
+	}
 	for ctx.Err() == nil {
 		devs := enumerateRTL(ctx)
 		if len(devs) > 0 {
@@ -274,6 +286,12 @@ func (m *manager) reconcile(ctx context.Context, mayRescan bool) {
 			ppm:      cfg.Capture.DevicePPM(dev.source),
 			msgtype:  cfg.Capture.DeviceMsgType(dev.source),
 			filt:     cfg.Capture.DeviceFilterID(dev.source),
+			external: dev.external,
+		}
+		if dev.msgtypes != "" {
+			p := desired[dev.source]
+			p.msgtype = dev.msgtypes // RTLAMR_MSGTYPES overrides the DB value for external sources
+			desired[dev.source] = p
 		}
 	}
 	// stop devices that vanished, got disabled, or whose params changed
@@ -356,6 +374,10 @@ func mustDB(ctx context.Context) *db.DB {
 // restarting on failure until ctx is cancelled. rtl_tcp is addressed by the
 // device's current index; readings are tagged with its stable source id.
 func superviseSDR(ctx context.Context, d Sink, source string, p scanParams, up *atomic.Bool) {
+	if p.external != "" {
+		superviseExternal(ctx, d, source, p, up, spawnRtlamr, externalRestartDelay)
+		return
+	}
 	defer up.Store(false)
 	port := 1234 + p.devIndex
 	server := "127.0.0.1:" + itoa(port)

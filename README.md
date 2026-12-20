@@ -148,6 +148,33 @@ at it and drop the fingerprint — the app-layer auth is unchanged. The agent id
 and the pinned server key persist in the `winnow-agent-key` volume, so restarts don't
 need re-approving.
 
+### Sharing a dongle owned by another stack (external rtl_tcp)
+
+If another stack (e.g. rtl-amr) already owns the dongle and exposes an
+rtl_tcp-compatible fan-out mux, winnow can read from it instead of opening USB.
+Works in local capture and agent mode:
+
+- `RTL_TCP_SERVER=host:port[,host:port...]` — one source per server (e.g.
+  `rtl-amr:1234`). Capture then runs only `rtlamr -server=<value>`: it does not spawn
+  `rtl_tcp` or enumerate USB (USB dongles are not used while this is set). Each
+  source appears in the inventory/coverage as `ext:<host:port>` (prefixed with the
+  agent name in agent mode). A silent stream restarts just `rtlamr`
+  (`CAPTURE_SILENCE_TIMEOUT`).
+- **Fixed tuning:** the mux only honors the owner's tune/gain/sample rate, so winnow
+  never retunes: center frequency is fixed at `912600155`, and gain/ppm are the
+  owner's. The Devices page marks these sources as fixed (the API rejects
+  freq/gain/ppm overrides); a differing configured frequency logs a warning.
+- `RTLAMR_SYMBOLLENGTH` (default `32`, matching the shared 1.024 MS/s stream;
+  winnow's own 72 would overrun a Pi 4 with "not keeping up with rtl_tcp").
+- `RTLAMR_MSGTYPES` (default `scm,scm+,idm`): one value applies to every external
+  source; or give a `;`-separated list aligned with `RTL_TCP_SERVER`, e.g.
+  `scm;scm+,idm` (an empty entry keeps the default). Overrides the dashboard's
+  message-type setting for these sources.
+- **Network / security:** join the agent to the other stack's docker network (see the
+  commented `networks` blocks in [`compose.agent.yaml`](compose.agent.yaml); also
+  comment out the `/dev/bus/usb` device there). The mux has **no authentication** —
+  keep it on that internal docker network and never publish its port to the host or LAN.
+
 ## Configure Home Assistant (in the dashboard)
 
 Open **Settings → Integrations** and enter:

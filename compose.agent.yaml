@@ -19,9 +19,16 @@ services:
   agent:
     image: ghcr.io/metril/winnow-capture:${WINNOW_TAG:-latest}
     restart: unless-stopped
-    # The dongle must be visible to the container.
+    # USB dongle passthrough. Comment this block out when using ONLY an external
+    # rtl_tcp server (RTL_TCP_SERVER below) — no USB access is needed then.
     devices:
       - /dev/bus/usb:/dev/bus/usb
+    # External rtl_tcp mode: join the docker network of the stack that owns the
+    # dongle (rtl-amr) and set RTL_TCP_SERVER=rtl-amr:1234 in `.env`. Uncomment the
+    # `networks:` lines here and the `networks:` block at the bottom.
+    # SECURITY: the rtl_tcp mux has NO authentication. Keep it on that internal
+    # docker network only — never publish its port to the host or LAN.
+    # networks: [default, rtl-amr]
     volumes:
       # Persists /data/agent.key — the agent's Curve25519 identity. Without this
       # the key regenerates on each restart and must be re-authorized.
@@ -33,10 +40,16 @@ services:
       AGENT_NAME: ${AGENT_NAME:-agent}            # namespaces this agent's sources in the dashboard
       AGENT_SERVER_KEY: ${AGENT_SERVER_KEY:-}     # leave unset for trust-on-first-use (fetched+pinned to /data); set for strict verification
       AGENT_SERVER_FINGERPRINT: ${AGENT_SERVER_FINGERPRINT:-}  # pin the outer TLS cert (from dashboard) — also authenticates the TOFU fetch
+      RTL_TCP_SERVER: ${RTL_TCP_SERVER:-}         # host:port[,host:port...] external rtl_tcp mux(es), e.g. rtl-amr:1234 (disables USB use; tuning is fixed to 912.6 MHz)
+      RTLAMR_SYMBOLLENGTH: ${RTLAMR_SYMBOLLENGTH:-} # external sources only; default 32 (1.024 MS/s stream)
+      RTLAMR_MSGTYPES: ${RTLAMR_MSGTYPES:-}       # external sources only; one value for all, or ';'-separated per source (e.g. "scm;scm+,idm")
       # CAPTURE_SILENCE_TIMEOUT: 5m               # zero rtlamr output for this long = wedged SDR → pipeline restart (3 dead runs → container restart)
     # Optional CPU pinning on big.LITTLE SoCs (e.g. RK3588 performance cores "4-7").
     # Leave blank/omit on amd64 or uniform CPUs — a wrong cpuset starves rtlamr
     # ("not keeping up with rtl_tcp").
     cpuset: "${CAPTURE_CPUSET:-}"
+# networks:
+#   rtl-amr:
+#     external: true   # the existing docker network of the rtl-amr stack
 volumes:
   winnow-agent-key:

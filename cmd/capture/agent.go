@@ -308,13 +308,16 @@ func agentSession(ctx context.Context, name, url string, pub, priv, serverPub [3
 // the announce payload. Each source is prefixed with the agent name so it is
 // globally unique and clearly attributed in the dashboard inventory/coverage.
 func agentInventory(ctx context.Context, name string) (byIndex map[string]sdrDevice, infos []agentwire.DeviceInfo) {
-	devs := enumerateRTL(ctx)
+	devs := externalDevices()
+	if len(devs) == 0 {
+		devs = enumerateRTL(ctx)
+	}
 	byIndex = make(map[string]sdrDevice, len(devs))
 	infos = make([]agentwire.DeviceInfo, 0, len(devs))
 	for _, d := range devs {
 		src := name + "/" + d.source
 		byIndex[src] = d
-		infos = append(infos, agentwire.DeviceInfo{Source: src, Name: d.name, Tuner: d.tuner})
+		infos = append(infos, agentwire.DeviceInfo{Source: src, Name: d.name, Tuner: d.tuner}) // tuner "external" tells the server the source is not tunable
 	}
 	log.Printf("[agent] announcing %d dongle(s): %s", len(devs), describe(devs))
 	return byIndex, infos
@@ -344,7 +347,12 @@ func reconcileAgent(ctx context.Context, sink Sink, running map[string]*runningD
 		}
 		desired[sc.Source] = scanParams{
 			devIndex: dev.index, freq: sc.Freq, gain: sc.Gain,
-			ppm: sc.PPM, msgtype: sc.MsgType, filt: sc.FilterID,
+			ppm: sc.PPM, msgtype: sc.MsgType, filt: sc.FilterID, external: dev.external,
+		}
+		if dev.msgtypes != "" {
+			p := desired[sc.Source]
+			p.msgtype = dev.msgtypes // RTLAMR_MSGTYPES overrides the pushed value for external sources
+			desired[sc.Source] = p
 		}
 	}
 	for src, rd := range running {

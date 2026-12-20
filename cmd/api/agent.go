@@ -289,7 +289,11 @@ func (s *server) handleAgentWS(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name = "remote dongle"
 		}
-		_ = s.d.UpsertDevice(ctx, dev.Source, 0, label+" · "+name, "remote")
+		tuner := "remote"
+		if dev.Tuner == "external" { // shared rtl_tcp mux: fixed tuning (see capture/external.go)
+			tuner = "external"
+		}
+		_ = s.d.UpsertDevice(ctx, dev.Source, 0, label+" · "+name, tuner)
 		sources = append(sources, dev.Source)
 	}
 
@@ -355,7 +359,7 @@ func (s *server) handleAgents(w http.ResponseWriter, r *http.Request) {
 	remotes := []remoteView{}
 	if devs, err := s.d.ListDevices(r.Context(), 90*time.Second); err == nil {
 		for _, d := range devs {
-			if d.Tuner == "remote" {
+			if d.Tuner == "remote" || d.Tuner == "external" {
 				remotes = append(remotes, remoteView{Source: d.Serial, Label: d.Name, Alive: d.Alive, LastSeen: d.LastSeen})
 			}
 		}
